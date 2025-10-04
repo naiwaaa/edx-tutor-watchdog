@@ -1,0 +1,59 @@
+image: python:3.7.12-slim-buster
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  GITLAB_PYPI_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi"
+
+cache:
+  key:
+    files:
+      - poetry.lock
+  paths:
+    - .cache/pip
+    - .venv
+
+before_script:
+  - python -V
+  - apt-get update
+  - apt-get install -y --no-install-recommends make git
+  - pip install poetry
+  - poetry --version
+  - poetry config virtualenvs.in-project true
+  - poetry install -vv
+
+stages:
+  - test
+  - release
+
+test-lint:
+  stage: test
+  script:
+    - make test-lint
+
+test-unit:
+  stage: test
+  script:
+    - make test-unit
+  coverage: /^TOTAL.+?(\d+\%)$/
+  artifacts:
+    reports:
+      cobertura: coverage.xml
+
+test-safety:
+  stage: test
+  script:
+    - make test-safety
+
+release:
+  stage: release
+  script:
+    - pip install python-semantic-release
+    - git config user.name gitlab-ci
+    - git config user.email gitlab-ci@example.com
+    - poetry config repositories.gitlab ${GITLAB_PYPI_URL}
+    - poetry config http-basic.gitlab gitlab-ci-token ${CI_JOB_TOKEN}
+    - poetry config --list
+    - semantic-release publish
+    - poetry publish -r gitlab
+  only:
+    - main

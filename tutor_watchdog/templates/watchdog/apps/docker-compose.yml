@@ -1,0 +1,107 @@
+x-watchdog-networks: &watchdog-networks
+  - tutor_local
+  - tutor_dev
+
+version: "3.7"
+
+services:
+  grafana:
+    image: "{{ WATCHDOG_GRAFANA_DOCKER_IMAGE }}"
+    ports:
+      - 3000:3000
+    environment:
+      - GF_PATHS_CONFIG=/etc/grafana/grafana.ini
+      - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+      - GF_INSTALL_PLUGINS=grafana-worldmap-panel
+      - GF_SMTP_ENABLED=true
+      - "GF_SMTP_HOST={{ SMTP_HOST }}"
+      - "GF_SMTP_USER={{ SMTP_USERNAME }}"
+      - "GF_SMTP_PASSWORD={{ SMTP_PASSWORD }}"
+    volumes:
+      - ./configs/grafana/:/etc/grafana/:ro
+      - grafana_data:/var/lib/grafana/
+    networks: *watchdog-networks
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
+
+  #------------------------------------------------
+  # Logging
+  #------------------------------------------------
+
+  loki:
+    image: "{{ WATCHDOG_LOKI_DOCKER_IMAGE }}"
+    ports:
+      - 3100:3100
+    volumes:
+      - ./configs/loki/:/etc/loki/:ro
+      - loki_data:/var/loki/
+    command: "-config.file=/etc/loki/loki.yml"
+    networks: *watchdog-networks
+    restart: unless-stopped
+
+  #------------------------------------------------
+  # Metrics
+  #------------------------------------------------
+
+  prometheus:
+    image: "{{ WATCHDOG_PROMETHEUS_DOCKER_IMAGE }}"
+    volumes:
+      - ./configs/prometheus/:/etc/prometheus/:ro
+      - prometheus_data:/prometheus/
+    command: "--config.file=/etc/prometheus/prometheus.yml"
+    networks: *watchdog-networks
+    restart: unless-stopped
+    depends_on:
+      - cadvisor
+
+  cadvisor:
+    image: "{{ WATCHDOG_CADVISOR_DOCKER_IMAGE }}"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    command:
+      - "--housekeeping_interval=15s"
+      - "--max_housekeeping_interval=20s"
+      - "--docker_only=true"
+      - "--disable_metrics=tcp,advtcp,udp,sched,process,hugetlb"
+    networks: *watchdog-networks
+    restart: unless-stopped
+
+  #node_exporter:
+  #  image: prom/node-exporter
+  #  volumes:
+  #    - /:/host:ro,rslave
+  #  net: "host"
+  #  pid: "host"
+  #  command:
+  #    - "-collector.procfs /host/proc"
+  #    - "-collector.sysfs /host/proc"
+  #    - -collector.filesystem.ignored-mount-points "^/(sys|proc|dev|host|etc)($|/)"
+  #  restart: unless-stopped
+
+  #alertmanager:
+  #  image: prom/alertmanager:v0.21.0
+  #  volumes:
+  #    - ../plugins/watchdog/apps/configs/alertmanager/:/etc/alertmanager/:ro
+  #    #- ../../data/watchdog/alertmanager/:/alertmanager/
+  #  restart: always
+  #  depends_on:
+  #    - cadvisor
+  #
+
+networks:
+  tutor_local:
+    external:
+      name: tutor_local_default
+  tutor_dev:
+    external:
+      name: tutor_dev_default
+
+volumes:
+  grafana_data: {}
+  loki_data: {}
+  prometheus_data: {}

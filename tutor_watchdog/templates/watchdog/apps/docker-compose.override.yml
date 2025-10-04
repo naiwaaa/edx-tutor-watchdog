@@ -1,0 +1,6 @@
+version: "3.7"
+
+services:
+  nginx:
+    volumes:
+      - ../plugins/watchdog/apps/configs/nginx/json_analytics.conf:/etc/nginx/conf.d/_tutor.conf:ro

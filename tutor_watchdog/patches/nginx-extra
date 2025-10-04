@@ -1,0 +1,19 @@
+### watchdog
+
+upstream watchdog-backend {
+  server grafana:3000 fail_timeout=0;
+}
+
+server {
+  listen 80;
+  server_name {{ WATCHDOG_HOST }};
+
+  # Disables server version feedback on pages and in headers
+  server_tokens off;
+
+  location / {
+    proxy_set_header Host $http_host;
+    proxy_redirect off;
+    proxy_pass http://watchdog-backend;
+  }
+}
